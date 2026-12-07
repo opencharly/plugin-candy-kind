@@ -41,8 +41,6 @@ import (
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-const calver = "2026.182.1600"
-
 // NewProvider returns the candy kind provider for in-proc registration or out-of-proc serving.
 func NewProvider() pb.ProviderServer { return &provider{} }
 
@@ -54,7 +52,7 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // Structural is deliberately omitted (FALSE): `candy` nests NO deploy resource members and is
 // routed to foldCandyKind by an explicit `gn.disc=="candy"` host branch, NOT via the structural fold.
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta(calver,
+	return sdk.NewMeta(
 		[]sdk.ProvidedCapability{{Class: "kind", Word: "candy"}},
 		schemaFS)
 }
