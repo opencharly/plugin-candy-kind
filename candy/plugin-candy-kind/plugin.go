@@ -1,27 +1,18 @@
-// Package candykind is the importable form of charly's `candy` box⊻layer factory KIND — the LAST
-// structural kind relocated out of charly's module (C2-candy; formerly the built-in candyKind in
-// charly/plugin_candy.go). It serves ONE word (`kind:candy`; Structural is FALSE — candy nests no
-// deploy members, and it is routed to the host's foldCandyKind by an explicit disc branch).
+// Package candykind is the importable form of charly's `kind:candy` — the `candy` box⊻layer
+// factory KIND, served over the method table. It serves ONE word (`kind:candy`; Structural is
+// FALSE — candy nests no deploy members, and the host folds it into its candy kind branch).
 //
 // PURE-ECHO seam (mirrors candy/plugin-substrate). A `candy:` value is RICH + core-referencing
-// (#Candy/#Box with host-canonicalized shorthand), so it can neither ride op.Params nor be
-// validated by a self-contained plugin schema. So the HOST pre-decodes the CANONICAL box⊻layer
-// node via the BOOTSTRAP-CRITICAL core candyIsImage + buildCandy (the SINGLE decode source that
-// STAYS core — the discovered-candy pre-check in unified.go calls it DIRECTLY), validates the value
-// against the KEPT #CandyValue def, and threads the result in op.Env
-// (spec.StructuralKindLoadEnv.Standalone: Shape "candy-image" → spec.Box for a full IMAGE,
-// "candy-layer" → spec.Candy for a LAYER fragment). This OpLoad simply RETURNS it: the host folds
-// the echo into uf.Box (image) or uf.Candy (layer), byte-equivalent to the former in-proc candyKind
-// decode. RDD proved a canonical spec.Box / spec.Candy round-trips through JSON byte-faithfully.
+// (#Candy/#Box with host-canonicalized shorthand), so it can neither ride a plugin_input nor be
+// validated by a self-contained plugin schema. The HOST pre-decodes the CANONICAL box⊻layer node
+// via the BOOTSTRAP-CRITICAL core candyIsImage + buildCandy (the SINGLE decode source that STAYS
+// core — the discovered-candy pre-check in unified.go calls it DIRECTLY), validates the value
+// against the KEPT #CandyValue def, and sends the node as the `resolve` row's `body`. This
+// `resolve` row echoes that body verbatim as OPAQUE BYTES, with the sha256 content address of
+// exactly those bytes.
 //
-// PLACEMENT — COMPILED-IN (listed in the embedded charly/charly.yml compiled_plugins:), NOT
-// external. This is what dissolves the historical "candy is bootstrap-loader-core" blocker: the
-// blocker was a bootstrap CYCLE — an EXTERNAL candy plugin would need fetching+building by
-// discovering the very candies it lives among. A COMPILED-IN plugin has NO fetch/build; it
-// registers at init() (plugins_generated.go), BEFORE any LoadUnified runs, so the discovered-candy
-// pre-check + every inline candy decode resolve it. candy is THE core entity — every box/submodule
-// must always resolve it — exactly why it is compiled in, like group + the substrates + the tier-1
-// kinds. (cmd/serve serves it out-of-process too — one provider, two placements.)
+// Usable COMPILED-IN (NewServer via plugins_generated.go) OR served OUT-OF-PROCESS by the
+// cmd/serve shim — one server, two placements.
 //
 // NOTE the sibling candy/plugin-candy is a DIFFERENT plugin (the `command:candy` CLI authoring
 // surface); this one is `kind:candy`. Distinct classes, distinct dirs.
@@ -32,8 +23,11 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"os"
+	"strings"
 
 	"github.com/opencharly/sdk"
+	"github.com/opencharly/sdk/storekit"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
 )
@@ -41,53 +35,93 @@ import (
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-// NewProvider returns the candy kind provider for in-proc registration or out-of-proc serving.
-func NewProvider() pb.ProviderServer { return &provider{} }
-
-// NewMeta ships the candy kind capability (Class "kind", word "candy", InputDef:"" — the rich
-// box⊻layer value is validated HOST-SIDE against the KEPT #CandyValue core def, NOT by this
-// served schema; this plugin's OWN self-contained CUE schema — schema/candykind.cue, defining
-// #CandyKindPlugin and embedded via schemaFS — documents the kind's surface and satisfies the
-// non-empty-schema contract: there is NO schema-less plugin), via sdk.NewMeta → BuildCapabilities.
-// Structural is deliberately omitted (FALSE): `candy` nests NO deploy resource members and is
-// routed to foldCandyKind by an explicit `gn.disc=="candy"` host branch, NOT via the structural fold.
-func NewMeta() pb.PluginMetaServer {
+// NewMeta returns the shared describe half of this plugin's CharlyServer: its kind capability
+// (Class "kind", word "candy") and the embedded CUE schema that documents the kind's surface.
+// The rich box⊻layer value is validated HOST-SIDE against the kept #CandyValue core def, not by
+// a plugin_input def served here, so no InputDef is declared.
+func NewMeta() *sdk.Meta {
 	return sdk.NewMeta(
 		[]sdk.ProvidedCapability{{Class: "kind", Word: "candy"}},
 		schemaFS)
 }
 
-type provider struct{ pb.UnimplementedProviderServer }
+// server serves the rows of the `kind` role this plugin provides. sdk.Meta answers `describe`
+// (the capabilities this candy declares, the CUE source that documents its surface) and embeds
+// pb.UnimplementedCharlyServer, so every row this plugin does not serve refuses loudly instead
+// of panicking.
+type server struct{ *sdk.Meta }
 
-// Invoke handles OpLoad for the candy box⊻layer factory kind. The host has already pre-decoded the
-// CANONICAL node (candyIsImage + buildCandy) and threaded it in op.Env
-// (spec.StructuralKindLoadEnv.Standalone). This ECHOES it: candy-image → marshal the pre-decoded
-// spec.Box back (→ host folds uf.Box); candy-layer → marshal the pre-decoded spec.Candy back (→
-// host folds uf.Candy). op.Params is deliberately IGNORED — a candy value cannot be soundly
-// re-decoded from raw op.Params (host-canonicalized shorthand + the box⊻layer routing), which is
-// why the host pre-decodes and threads via op.Env.
-func (provider) Invoke(_ context.Context, req *pb.InvokeRequest) (*pb.InvokeReply, error) {
-	if req.GetOp() != sdk.OpLoad {
-		return nil, fmt.Errorf("candy kind: unsupported op %q (only %q)", req.GetOp(), sdk.OpLoad)
+// NewServer is the plugin's CharlyServer: the one constructor a per-plugin cmd/serve passes to
+// transport.Main, and the one a shared charly-lib registry names for this plugin.
+func NewServer() pb.CharlyServer { return server{NewMeta()} }
+
+// Resolve answers the `resolve` row for the `candy` word. The host sends the pre-decoded
+// canonical box⊻layer node as the request's `body` (a full image through spec.Box, or a layer
+// fragment through spec.Candy) plus the call header, whose `key` is the registry key
+// `kind:candy` that names the word this call is for. The value is that node as OPAQUE BYTES,
+// echoed verbatim; the digest is the sha256 content address of exactly those bytes.
+func (server) Resolve(_ context.Context, in *pb.ResolveInput) (*pb.ResolveOutput, error) {
+	if err := checkKey(in.GetHeaderJson()); err != nil {
+		return nil, err
 	}
-	var env spec.StructuralKindLoadEnv
-	if len(req.GetEnvJson()) > 0 {
-		if err := json.Unmarshal(req.GetEnvJson(), &env); err != nil {
-			return nil, fmt.Errorf("candy kind: decode load env: %w", err)
+	var node spec.NodeInput
+	if len(in.GetResolve()) > 0 {
+		if err := json.Unmarshal(in.GetResolve(), &node); err != nil {
+			return nil, fmt.Errorf("candy kind: decode node: %w", err)
 		}
 	}
-	if env.Standalone == nil {
-		return nil, fmt.Errorf("candy kind: host threaded no pre-decoded node (op.Env.standalone missing)")
+	raw, err := json.Marshal(node.Body)
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: marshal body: %w", err)
 	}
-	// The wire carries the canonical node as OPAQUE BYTES (D-SCH-7), so this arm echoes
-	// the body verbatim and the shape only selects which node the host decoded.
-	switch env.Standalone.Shape {
-	case "candy-image", "candy-layer":
-		if len(env.Standalone.Body) == 0 {
-			return nil, fmt.Errorf("candy kind: %s shape carries no body", env.Standalone.Shape)
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, fmt.Errorf("candy kind: the node carries no body")
+	}
+	var carried spec.Opaque
+	if err := json.Unmarshal(raw, &carried); err != nil {
+		return nil, fmt.Errorf("candy kind: decode resolved value: %w", err)
+	}
+	valueBytes, err := json.Marshal(carried)
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: marshal resolved value: %w", err)
+	}
+	digest, err := storekit.DigestOf(valueBytes)
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: digest resolved value: %w", err)
+	}
+	out, err := json.Marshal(spec.ResolveOutput{Value: carried, Digest: spec.Digest(digest)})
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: marshal reply: %w", err)
+	}
+	return &pb.ResolveOutput{Resolve: out}, nil
+}
+
+// checkKey reads the call header's registry key and refuses a call that names any word other
+// than `kind:candy`. The header is JSON on the wire (`{call_id, key, deadline, grace}`); sdk
+// keeps its own decoded copy unexported, so the plugin decodes the bytes it was sent.
+func checkKey(headerJSON []byte) error {
+	var h struct {
+		Key string `json:"key"`
+	}
+	if len(headerJSON) > 0 {
+		if err := json.Unmarshal(headerJSON, &h); err != nil {
+			return fmt.Errorf("candy kind: decode call header: %w", err)
 		}
-		return &pb.InvokeReply{ResultJson: env.Standalone.Body}, nil
-	default:
-		return nil, fmt.Errorf("candy kind: unknown load shape %q (want candy-image|candy-layer)", env.Standalone.Shape)
 	}
+	role, word, ok := strings.Cut(h.Key, ":")
+	if !ok || role != "kind" {
+		return fmt.Errorf("candy kind: the call's key %q is not a kind key (<role>:<word>)", h.Key)
+	}
+	if word != "candy" {
+		return fmt.Errorf("candy kind: the call names no word this plugin serves (header key %q)", h.Key)
+	}
+	return nil
+}
+
+// CLIMain is this plugin's command mode: a KIND serves rows over the method-table service and
+// has no command of its own, so it refuses loudly rather than reporting success for work it
+// never did.
+func CLIMain(args []string) int {
+	fmt.Fprintf(os.Stderr, "plugin-candy-kind: no command mode (asked with %v); a kind serves the `resolve` row\n", args)
+	return 2
 }
