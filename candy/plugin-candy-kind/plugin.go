@@ -9,7 +9,7 @@
 // core — the discovered-candy pre-check in unified.go calls it DIRECTLY), validates the value
 // against the KEPT #CandyValue def, and sends the node as the `resolve` row's `body`. This
 // `resolve` row echoes that body verbatim as OPAQUE BYTES, with the sha256 content address of
-// exactly those bytes (D-SCH-7).
+// exactly those bytes.
 //
 // Usable COMPILED-IN (NewServer via plugins_generated.go) OR served OUT-OF-PROCESS by the
 // cmd/serve shim — one server, two placements.
@@ -58,8 +58,8 @@ func NewServer() pb.CharlyServer { return server{NewMeta()} }
 // Resolve answers the `resolve` row for the `candy` word. The host sends the pre-decoded
 // canonical box⊻layer node as the request's `body` (a full image through spec.Box, or a layer
 // fragment through spec.Candy) plus the call header, whose `key` is the registry key
-// `kind:candy` that names the word this call is for. The value is that node as OPAQUE BYTES
-// (D-SCH-7), echoed verbatim; the digest is the sha256 content address of exactly those bytes.
+// `kind:candy` that names the word this call is for. The value is that node as OPAQUE BYTES,
+// echoed verbatim; the digest is the sha256 content address of exactly those bytes.
 func (server) Resolve(_ context.Context, in *pb.ResolveInput) (*pb.ResolveOutput, error) {
 	if err := checkKey(in.GetHeaderJson()); err != nil {
 		return nil, err
