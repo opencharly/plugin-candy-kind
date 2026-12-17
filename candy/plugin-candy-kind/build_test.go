@@ -3,11 +3,13 @@ package candykind
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/opencharly/sdk"
 	pb "github.com/opencharly/spec/proto"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc"
 )
 
@@ -178,5 +180,31 @@ func TestBuildNeedsHostService(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "host service") {
 		t.Errorf("error = %v, want the host service named", err)
+	}
+}
+
+// TestCandyManifestUsesTheBuildProducerAPI pins the precondition D-CAP-5 and D-ROLE-7 put on the
+// relay: the plugin candy lists the api it calls under `use:` (not `need:` — the candy kind loads
+// in every project, and a missing build producer must answer `unmet` at the Build call, never
+// fail the load; D-API-2). Without the declaration core answers `denied` and the relay is dead.
+func TestCandyManifestUsesTheBuildProducerAPI(t *testing.T) {
+	raw, err := os.ReadFile("charly.yml")
+	if err != nil {
+		t.Fatalf("read the candy manifest: %v", err)
+	}
+	var doc map[string]struct {
+		Candy struct {
+			Use map[string]map[string]any `yaml:"use"`
+		} `yaml:"candy"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode the manifest: %v", err)
+	}
+	entry, ok := doc["plugin-candy-kind"]
+	if !ok {
+		t.Fatal("the manifest declares no plugin-candy-kind entity")
+	}
+	if _, ok := entry.Candy.Use["api"]["native_image_build"]; !ok {
+		t.Errorf("the candy does not list api native_image_build under use: (got %v); core answers denied without it (D-CAP-5, D-ROLE-7)", entry.Candy.Use)
 	}
 }
