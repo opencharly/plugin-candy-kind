@@ -4,8 +4,9 @@ go 1.27.5
 
 require (
 	cuelang.org/go v0.18.0
-	github.com/opencharly/sdk v0.2026350.1841
-	github.com/opencharly/spec v0.2026350.2002
+	github.com/opencharly/sdk v0.2026351.1236
+	github.com/opencharly/spec v0.2026351.940
+	google.golang.org/grpc v1.86.0
 )
 
 require (
@@ -38,6 +39,5 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
-	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )

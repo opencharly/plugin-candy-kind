@@ -28,9 +28,15 @@ import (
 
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/storekit"
+	"github.com/opencharly/spec/climodel"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
+	"github.com/opencharly/spec/transport"
 )
+
+// buildAPIKey is the api key of the one build producer (plugin-build), served on the `call`
+// row (D-API-1, D-ROLE-7): the producer receives the same #BuildInput and answers #BuildOutput.
+const buildAPIKey = "api:native_image_build"
 
 //go:embed schema/*.cue
 var schemaFS embed.FS
@@ -94,6 +100,49 @@ func (server) Resolve(_ context.Context, in *pb.ResolveInput) (*pb.ResolveOutput
 		return nil, fmt.Errorf("candy kind: marshal reply: %w", err)
 	}
 	return &pb.ResolveOutput{Resolve: out}, nil
+}
+
+// Build answers the `build` row for the `candy` word (DESIGN §14.3): core's stage driver sends
+// the validated #BuildInput (identity, start, ir, form) plus the call header keyed `kind:candy`.
+// The handler selects nothing and opens no store: it forwards the same #BuildInput to the one
+// build producer through the core-relayed api (D-API-1, D-ROLE-7, D-PROTO-13) and returns the
+// producer's #BuildOutput. Core's Build stage driver records the reachable store entry from the
+// returned artifact digest before the receipt is used.
+func (server) Build(ctx context.Context, in *pb.BuildInput) (*pb.BuildOutput, error) {
+	if err := checkKey(in.GetHeaderJson()); err != nil {
+		return nil, err
+	}
+	ctx = sdk.ContextWithCallHeader(ctx, in.GetHeaderJson())
+	var input spec.BuildInput
+	if err := climodel.DecodeGeneratedJSON("#BuildInput", in.GetBuild(), &input); err != nil {
+		return nil, fmt.Errorf("candy kind: decode #BuildInput: %w", err)
+	}
+	ex, ok := sdk.ExecutorFromContext(ctx)
+	if !ok {
+		client, conn, err := transport.HostClient()
+		if err != nil {
+			return nil, fmt.Errorf("candy kind: the host service is unavailable for the build relay: %w", err)
+		}
+		defer func() { _ = conn.Close() }()
+		ex = sdk.NewInProcExecutor(client, "")
+	}
+	call, err := sdk.NewCallInput(input)
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: build request: %w", err)
+	}
+	reply, err := ex.Call(ctx, buildAPIKey, call)
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: build producer %s: %w", buildAPIKey, err)
+	}
+	var out spec.BuildOutput
+	if err := climodel.DecodeGeneratedJSON("#BuildOutput", reply, &out); err != nil {
+		return nil, fmt.Errorf("candy kind: decode #BuildOutput: %w", err)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: marshal #BuildOutput: %w", err)
+	}
+	return &pb.BuildOutput{Build: raw}, nil
 }
 
 // checkKey reads the call header's registry key and refuses a call that names any word other
