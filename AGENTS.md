@@ -11,8 +11,11 @@ Canonical files:
 
 - `candy/plugin-candy-kind/charly.yml` — the `plugin-candy-kind:` candy entity
   (`plugin:` block, `plan:` check).
-- `candy/plugin-candy-kind/plugin.go` — the kind provider (`Invoke(OpLoad)`
-  echoes the host-threaded box/layer node) and `NewProvider()`/`NewMeta()`.
+- `candy/plugin-candy-kind/plugin.go` — the one-service `kind:candy` server
+  (`NewMeta()`, `NewServer()`): `Resolve` echoes the host-threaded box/layer
+  node as opaque bytes with its digest, and `Build` relays `#BuildInput` to the
+  one build producer through the core-relayed `api:native_image_build` api and
+  returns `#BuildOutput`.
 - `candy/plugin-candy-kind/schema/candykind.cue` — the self-contained
   `#CandyKindPlugin`.
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
@@ -46,8 +49,12 @@ Canonical files:
   `schema/candykind.cue` **together** — the schema is the single source for the
   kind's served declaration surface.
 - The rich `candy:` value is validated host-side against `#CandyValue`; the
-  plugin's `OpLoad` only ECHOES the host-pre-decoded node. Keep the two shapes
+  plugin's `Resolve` only ECHOES the host-pre-decoded node. Keep the two shapes
   (`candy-image` → box, `candy-layer` → layer) in step with the host's fold.
+- `Build` opens no store and selects no target (D-PROTO-13): it forwards the
+  same `#BuildInput` to plugin-build's `api:native_image_build` over core's
+  relay and returns the producer's `#BuildOutput`; core's Build stage driver
+  records the reachable store entry from the returned artifact digest.
 
 ## Landing
 

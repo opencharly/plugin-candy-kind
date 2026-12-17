@@ -8,9 +8,12 @@ plugin-candy-kind:
             cannot be re-decoded from op.Params nor validated by a self-contained plugin schema. So
             the HOST pre-decodes the CANONICAL node via the BOOTSTRAP-CRITICAL core candyIsImage +
             buildCandy (the single decode source that STAYS core — the discovered-candy pre-check
-            calls it directly), validates its value against the KEPT #CandyValue core def, and threads
-            the result in op.Env; this plugin's OpLoad ECHOES it and the host folds the echo into
-            uf.Box / uf.Candy. COMPILED-IN (in
+            calls it directly), validates its value against the KEPT #CandyValue core def, and sends
+            it to this plugin's `resolve` row, which echoes the node as opaque bytes with its digest
+            for the host to fold into uf.Box / uf.Candy. The `build` row relays the ordered
+            #BuildInput to the one build producer through the core-relayed `api:native_image_build`
+            api (listed under `use:`) and returns the producer's #BuildOutput; it opens no store.
+            COMPILED-IN (in
             the embedded compiled_plugins:) — a compiled-in plugin registers at init, before any load, so it has NO fetch/build cycle. It
             is the candy-KIND plugin; the sibling candy/plugin-candy is the DISTINCT `command:candy`
             CLI authoring plugin. Also serves out-of-process via cmd/serve.
@@ -18,6 +21,8 @@ plugin-candy-kind:
             source: github.com/opencharly/plugin-candy-kind/candy/plugin-candy-kind
             providers:
                 - kind:candy
+        use:
+            api: {native_image_build: {}}
         plan:
             - check: the candy box⊻layer factory kind plugin ships a buildable Go module the host compiles in (default) or serves out-of-process; its box⊻layer decode (candyIsImage + buildCandy → uf.Box / uf.Candy) is exercised by EVERY box and layer decode across the whole ecosystem (check-candy-kind / box-fedora / box-arch / box-cachyos / box-debian / box-ubuntu — every image and composed layer)
               id: candy-kind-module-present
