@@ -31,7 +31,6 @@ import (
 	"github.com/opencharly/spec/climodel"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
-	"github.com/opencharly/spec/transport"
 )
 
 // buildAPIKey is the api key of the one build producer (plugin-build), served on the `call`
@@ -117,14 +116,9 @@ func (server) Build(ctx context.Context, in *pb.BuildInput) (*pb.BuildOutput, er
 	if err := climodel.DecodeGeneratedJSON("#BuildInput", in.GetBuild(), &input); err != nil {
 		return nil, fmt.Errorf("candy kind: decode #BuildInput: %w", err)
 	}
-	ex, ok := sdk.ExecutorFromContext(ctx)
-	if !ok {
-		client, conn, err := transport.HostClient()
-		if err != nil {
-			return nil, fmt.Errorf("candy kind: the host service is unavailable for the build relay: %w", err)
-		}
-		defer func() { _ = conn.Close() }()
-		ex = sdk.NewInProcExecutor(client, "")
+	ex, err := sdk.ExecutorForInvoke(ctx, "")
+	if err != nil {
+		return nil, fmt.Errorf("candy kind: the host service is unavailable for the build relay: %w", err)
 	}
 	call, err := sdk.NewCallInput(input)
 	if err != nil {
